@@ -36,6 +36,21 @@ class UserRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_many_for_update(self, user_ids: list[uuid.UUID]) -> dict[uuid.UUID, User]:
+        """Lock multiple user rows strictly in ascending UUID order to prevent deadlocks."""
+        sorted_ids = sorted(set(user_ids))
+        if not sorted_ids:
+            return {}
+        stmt = (
+            select(User)
+            .where(User.id.in_(sorted_ids))
+            .order_by(User.id.asc())
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        result = await self._session.execute(stmt)
+        return {user.id: user for user in result.scalars().all()}
+
     async def create(
         self,
         *,

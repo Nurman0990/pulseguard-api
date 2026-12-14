@@ -42,6 +42,17 @@ class DeviceRepository:
         result = await self._session.execute(stmt)
         return list(result.scalars().all())
 
+    async def get_latest_active_by_user(self, user_id: uuid.UUID) -> UserDevice | None:
+        """Return the most recently enrolled active device for a user."""
+        stmt = (
+            select(UserDevice)
+            .where(UserDevice.user_id == user_id, UserDevice.is_active.is_(True))
+            .order_by(UserDevice.created_at.desc())
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def create(
         self,
         *,

@@ -37,6 +37,32 @@ class Settings(BaseSettings):
     SANDBOX_INITIAL_BALANCE: Decimal = Decimal("100000.00")
     SANDBOX_CURRENCY: str = "KZT"
 
+    # Kafka topics & consumer
+    KAFKA_TOPIC_PAYMENTS_CREATED: str = "payments.created"
+    KAFKA_TOPIC_PAYMENTS_FLAGGED: str = "payments.flagged"
+    KAFKA_TOPIC_PAYMENTS_CONFIRMED: str = "payments.confirmed"
+    KAFKA_TOPIC_PAYMENTS_DLQ: str = "payments.dlq"
+    KAFKA_ANTIFRAUD_GROUP_ID: str = "pulseguard-antifraud"
+
+    # Outbox publisher
+    OUTBOX_BATCH_SIZE: int = 50
+    OUTBOX_MAX_RETRIES: int = 5
+    OUTBOX_POLL_INTERVAL_SECONDS: float = 0.5
+
+    # Antifraud & Challenge
+    ANTIFRAUD_RISK_THRESHOLD: int = 50
+    ANTIFRAUD_VELOCITY_WINDOW_SECONDS: int = 60
+    ANTIFRAUD_VELOCITY_MAX_TX: int = 3
+    ANTIFRAUD_LARGE_AMOUNT_THRESHOLD: Decimal = Decimal("50000.00")
+    CHALLENGE_TTL_SECONDS: int = 120
+
+    # AI Verdict (LLM + fallback)
+    LLM_API_KEY: str | None = None
+    LLM_API_URL: str = "https://api.openai.com/v1/chat/completions"
+    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_TIMEOUT_SECONDS: float = 5.0
+    LLM_MAX_TOKENS: int = 300
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -212,10 +212,39 @@ The server persists the exact generated string in `security_challenges.canonical
   - `POST /api/v1/payments` — Create payment (idempotent, `SELECT ... FOR UPDATE`, writes `transactions` + `outbox_events` atomically)
   - `GET /api/v1/payments` — List user transactions with status filter and pagination (`limit`, `offset`, `total`)
   - `GET /api/v1/payments/{tx_id}` — Get payment status & AI verdict
-  - `GET /api/v1/challenges/{tx_id}` — Fetch active biometric challenge & canonical payload (Stage 3+)
-  - `POST /api/v1/challenges/{tx_id}/confirm` — Submit ECDSA signature to confirm `AWAITING_BIOMETRIC` transaction (Stage 3+)
+  - `GET /api/v1/security/alerts` — List active, unexpired, unused biometric challenges for the user
+  - `POST /api/v1/payments/{tx_id}/confirm` — Submit Base64 ASN.1 DER ECDSA P-256 signature to confirm `AWAITING_BIOMETRIC` transaction
+  - `POST /api/v1/payments/{tx_id}/reject` — Reject `AWAITING_BIOMETRIC` transaction and release held funds
+  - `WS /api/v1/ws/alerts` — Real-time alert stream (JWT via `Authorization: Bearer` or `?token=...`, backed by Redis Pub/Sub `user:{user_id}:alerts`)
+
+### WebSocket Event Payloads (`user:{user_id}:alerts`)
+- **`security.challenge`**:
+  ```json
+  {
+    "type": "security.challenge",
+    "tx_id": "<uuid>",
+    "amount": "60000.00",
+    "currency": "KZT",
+    "recipient_id": "<uuid>",
+    "risk_score": 85,
+    "ai_verdict": { "risk_level": "CRITICAL", "summary": "...", "triggered_rules": ["..."], "recommendation": "...", "source": "fallback" },
+    "device_id": "pixel-9-pro",
+    "nonce": "<urlsafe-token>",
+    "canonical_payload": "<tx_id>|<amount>|<currency>|<recipient_id>|<nonce>|<expires_at_utc_z>",
+    "expires_at": "2026-12-15T12:05:00Z"
+  }
+  ```
+- **`payment.completed`**:
+  ```json
+  { "type": "payment.completed", "tx_id": "<uuid>", "amount": "5000.00", "currency": "KZT", "recipient_id": "<uuid>", "risk_score": 0 }
+  ```
+- **`payment.rejected`**:
+  ```json
+  { "type": "payment.rejected", "tx_id": "<uuid>", "amount": "60000.00", "currency": "KZT", "recipient_id": "<uuid>", "risk_score": 50, "ai_verdict": {} }
+  ```
 
 ### Kafka Topics (Stage 3+)
 - **`payments.created`**: Emitted by Outbox Relay when a new payment enters `PENDING_REVIEW`. Consumed by the Anti-Fraud & AI Risk Scoring worker.
-- **`payments.flagged`**: Emitted when risk scoring flags a transaction for biometric confirmation (`AWAITING_BIOMETRIC`) or rejection (`REJECTED`). Consumed by notification/push dispatchers.
-- **`payments.dlq`**: Dead-letter queue for events that exceed max retry attempts during consumption or processing.
+- **`payments.flagged`**: Emitted when risk scoring flags a transaction for biometric confirmation (`AWAITING_BIOMETRIC`).
+- **`payments.confirmed`**: Emitted when a flagged transaction is confirmed via ECDSA P-256 signature.
+- **`payments.dlq`**: Dead-letter queue for malformed or unrecoverable events.

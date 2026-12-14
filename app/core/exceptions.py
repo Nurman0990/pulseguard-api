@@ -62,6 +62,13 @@ class ValidationError(DomainError):
     error_code = "validation_error"
 
 
+class GoneError(DomainError):
+    """Raised when a time-bounded resource such as a security challenge has expired."""
+
+    status_code = status.HTTP_410_GONE
+    error_code = "gone"
+
+
 class ServiceUnavailableError(DomainError):
     """Raised when a required downstream dependency is unavailable."""
 

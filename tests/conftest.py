@@ -21,6 +21,8 @@ async def clean_state() -> AsyncIterator[None]:
                 "user_devices, users RESTART IDENTITY CASCADE"
             )
         )
+    await close_redis()
+    await close_db()
     try:
         yield
     finally:
@@ -31,6 +33,7 @@ async def clean_state() -> AsyncIterator[None]:
 @pytest.fixture
 async def api_client() -> AsyncIterator[AsyncClient]:
     """Provide an AsyncClient wired to the FastAPI app against real Postgres & Redis."""
+    await init_redis()
     app = create_app()
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:

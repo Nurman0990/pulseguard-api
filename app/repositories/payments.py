@@ -20,6 +20,29 @@ class PaymentRepository:
         result = await self._session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_id_for_update(self, tx_id: uuid.UUID) -> Transaction | None:
+        """Fetch and row-lock a transaction by primary key."""
+        stmt = (
+            select(Transaction)
+            .where(Transaction.id == tx_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_avg_completed_amount(self, sender_id: uuid.UUID) -> Decimal | None:
+        """Return average amount of past COMPLETED transactions for a sender."""
+        stmt = select(func.avg(Transaction.amount)).where(
+            Transaction.sender_id == sender_id,
+            Transaction.status == TransactionStatus.COMPLETED,
+        )
+        result = await self._session.execute(stmt)
+        avg_val = result.scalar_one_or_none()
+        if avg_val is None:
+            return None
+        return Decimal(str(avg_val))
+
     async def get_by_idempotency_key(self, idempotency_key: str) -> Transaction | None:
         """Fetch a transaction by its unique idempotency key."""
         stmt = select(Transaction).where(Transaction.idempotency_key == idempotency_key)

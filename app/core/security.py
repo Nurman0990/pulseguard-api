@@ -1,11 +1,16 @@
+import base64
+import binascii
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import (
     Encoding,
@@ -112,3 +117,41 @@ def validate_ecdsa_p256_public_key(public_key_pem: str) -> str:
         encoding=Encoding.PEM,
         format=PublicFormat.SubjectPublicKeyInfo,
     ).decode("utf-8")
+
+
+def build_canonical_payload(
+    *,
+    tx_id: uuid.UUID,
+    amount: Decimal,
+    currency: str,
+    recipient_id: uuid.UUID,
+    nonce: str,
+    expires_at: datetime,
+) -> str:
+    """Build the deterministic ECDSA canonical payload string."""
+    expires_at_utc_z = expires_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"{tx_id}|{amount:.2f}|{currency}|{recipient_id}|{nonce}|{expires_at_utc_z}"
+
+
+def verify_ecdsa_p256_signature(
+    *,
+    public_key_pem: str,
+    canonical_payload: str,
+    signature_b64: str,
+) -> bool:
+    """Verify a Base64-encoded ASN.1 DER SHA256withECDSA signature on curve P-256."""
+    try:
+        signature_bytes = base64.b64decode(signature_b64, validate=True)
+        key = load_pem_public_key(public_key_pem.encode("utf-8"))
+        if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(
+            key.curve, ec.SECP256R1
+        ):
+            return False
+        key.verify(
+            signature_bytes,
+            canonical_payload.encode("utf-8"),
+            ec.ECDSA(hashes.SHA256()),
+        )
+        return True
+    except (InvalidSignature, ValueError, TypeError, binascii.Error):
+        return False
