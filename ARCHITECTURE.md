@@ -112,9 +112,10 @@ pulseguard-api/
 |---|---|---|---|
 | `id` | `UUID` | `PK` | User identifier |
 | `email` | `VARCHAR(255)` | `UNIQUE NOT NULL` | User login email |
-| `password_hash` | `VARCHAR(255)` | `NOT NULL` | Argon2/bcrypt password hash |
-| `balance` | `NUMERIC(18, 2)` | `NOT NULL DEFAULT 0.00` | Account balance (`>= 0`) |
-| `currency` | `CHAR(3)` | `NOT NULL DEFAULT 'USD'` | ISO 4217 currency code |
+| `password_hash` | `VARCHAR(255)` | `NOT NULL` | Argon2 password hash |
+| `balance` | `NUMERIC(18, 2)` | `NOT NULL DEFAULT 0.00 CHECK (balance >= 0)` | Available account balance |
+| `held_balance` | `NUMERIC(18, 2)` | `NOT NULL DEFAULT 0.00 CHECK (held_balance >= 0)` | Funds reserved during anti-fraud review |
+| `currency` | `CHAR(3)` | `NOT NULL DEFAULT 'KZT'` | ISO 4217 currency code |
 | `created_at` | `TIMESTAMPTZ` | `NOT NULL DEFAULT now()` | Creation timestamp |
 
 ### 3.2 `user_devices`
@@ -199,15 +200,20 @@ The server persists the exact generated string in `security_challenges.canonical
   - `GET /health` — Liveness probe (process alive)
   - `GET /ready` — Readiness probe (`SELECT 1` on PostgreSQL + `PING` on Redis)
 - **Auth & Devices (Stage 2+)**:
-  - `POST /api/v1/auth/register` — Register user
-  - `POST /api/v1/auth/login` — Issue JWT access/refresh tokens
-  - `POST /api/v1/devices/register` — Bind Android ECDSA P-256 public key
+  - `POST /api/v1/auth/register` — Register user (sandbox initial balance `100000.00 KZT`)
+  - `POST /api/v1/auth/login` — Issue JWT access (15m) & refresh (7d) tokens
+  - `POST /api/v1/auth/refresh` — Rotate refresh token via Redis JTI tracking
+  - `POST /api/v1/auth/logout` — Revoke refresh token in Redis
+  - `POST /api/v1/devices/enroll` — Bind/re-bind Android ECDSA P-256 public key
+  - `GET /api/v1/devices` — List user devices
   - `DELETE /api/v1/devices/{device_id}` — Revoke a paired device
-- **Payments & Biometric Verification (Stage 2+)**:
-  - `POST /api/v1/payments` — Create payment (idempotent, writes `transactions` + `outbox_events` atomically)
+- **Wallet & Payments (Stage 2+)**:
+  - `GET /api/v1/wallet/me` — Get authenticated user's wallet balances
+  - `POST /api/v1/payments` — Create payment (idempotent, `SELECT ... FOR UPDATE`, writes `transactions` + `outbox_events` atomically)
+  - `GET /api/v1/payments` — List user transactions with status filter and pagination (`limit`, `offset`, `total`)
   - `GET /api/v1/payments/{tx_id}` — Get payment status & AI verdict
-  - `GET /api/v1/challenges/{tx_id}` — Fetch active biometric challenge & canonical payload
-  - `POST /api/v1/challenges/{tx_id}/verify` — Submit ECDSA signature to confirm `AWAITING_BIOMETRIC` transaction
+  - `GET /api/v1/challenges/{tx_id}` — Fetch active biometric challenge & canonical payload (Stage 3+)
+  - `POST /api/v1/challenges/{tx_id}/confirm` — Submit ECDSA signature to confirm `AWAITING_BIOMETRIC` transaction (Stage 3+)
 
 ### Kafka Topics (Stage 3+)
 - **`payments.created`**: Emitted by Outbox Relay when a new payment enters `PENDING_REVIEW`. Consumed by the Anti-Fraud & AI Risk Scoring worker.
